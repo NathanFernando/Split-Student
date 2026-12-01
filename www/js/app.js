@@ -41,11 +41,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (refresher) {
         refresher.addEventListener('ionRefresh', async (event) => {
             try {
-                await sincronizarDatosConServidor();
+                const sincronizado = await sincronizarDatosConServidor();
                 renderizarTodo();
-                mostrarToast('Datos actualizados', 'success');
-            } catch (error) {
-                mostrarToast('No se pudo actualizar. Verifica tu conexión.', 'warning');
+
+                const selectGrupo = document.getElementById('gasto-grupo');
+                const grupoActivoId = (selectGrupo && selectGrupo.value) || (grupos[0] && grupos[0].id);
+                if (grupoActivoId && typeof actualizarOpcionesPagador === 'function') {
+                    actualizarOpcionesPagador(grupoActivoId);
+                }
+
+                if (sincronizado) {
+                    mostrarToast('Datos actualizados', 'success');
+                }
             } finally {
                 event.target.complete();
             }
@@ -208,7 +215,7 @@ function calcularLiquidacionesExactas(grupo) {
 
 
 async function sincronizarDatosConServidor(silencioso = false) {
-    if (!usuarioSesion) return;
+    if (!usuarioSesion) return false;
     try {
         const [resGrupos, resGastos] = await Promise.all([
             ApiService.obtenerGrupos(usuarioSesion.id_usuario),
@@ -226,11 +233,13 @@ async function sincronizarDatosConServidor(silencioso = false) {
         });
         StorageService.guardarGrupos(grupos);
         StorageService.guardarGastos(gastos);
+        return true;
     } catch (error) {
-        if (silencioso) return; // conserva lo que ya está en pantalla
+        if (silencioso) return false; // conserva lo que ya está en pantalla
         grupos = StorageService.obtenerGrupos();
         gastos = StorageService.obtenerGastos();
         mostrarToast('Modo sin conexión: mostrando respaldo local.', 'warning');
+        return false;
     }
 }
 
@@ -293,7 +302,7 @@ function alternarModoPrivacidad(activar) {
         badge.setAttribute('color', 'light');
     }
 }
-let deudaMaximaActual = 0;
+
 
 // --- MODALES, FORMULARIOS Y VALIDACIONES ---
 function configurarModalesYFormularios() {
@@ -319,6 +328,12 @@ function configurarModalesYFormularios() {
     // 2. Apertura y cierre de modales de Gasto y Grupo
     document.getElementById('btn-abrir-modal-gasto').addEventListener('click', () => abrirModalNuevoGasto());
     document.getElementById('btn-cerrar-modal-gasto').addEventListener('click', () => modalGasto.dismiss());
+    document.getElementById('gasto-grupo').addEventListener('ionChange', (e) => {
+        const esEdicion = Boolean(document.getElementById('gasto-id').value);
+        if (!esEdicion && e.detail.value) {
+            actualizarOpcionesPagador(e.detail.value, usuarioSesion ? usuarioSesion.nombre : null);
+        }
+    });
 
     document.getElementById('btn-abrir-modal-grupo').addEventListener('click', () => {
         document.getElementById('form-grupo').reset();
@@ -555,19 +570,45 @@ function configurarModalesYFormularios() {
     });
 }
 
+function actualizarOpcionesPagador(grupoId, nombrePreferido = null) {
+    const selectPagador = document.getElementById('gasto-pagador');
+    const grupo = grupos.find(g => Number(g.id) === Number(grupoId));
+    if (!selectPagador) return;
+
+    const miembros = grupo && Array.isArray(grupo.miembros) ? grupo.miembros : [];
+    selectPagador.innerHTML = miembros
+        .map(nombre => `<ion-select-option value="${nombre}">${nombre}</ion-select-option>`)
+        .join('');
+
+    const objetivo = nombrePreferido || (usuarioSesion ? usuarioSesion.nombre : '');
+
+    // Espera a que Ionic registre las <ion-select-option> antes de asignar el valor
+    setTimeout(() => {
+        const encontrado = miembros.find(
+            m => m.toLowerCase() === String(objetivo).toLowerCase()
+        );
+        selectPagador.value = encontrado || (miembros[0] || '');
+    }, 50);
+}
+
 function abrirModalNuevoGasto() {
     document.getElementById('form-gasto').reset();
     document.getElementById('gasto-id').value = '';
     fotoTicketActual = null;
     document.getElementById('contenedor-preview-ticket').classList.add('oculto');
     document.getElementById('titulo-modal-gasto').textContent = 'Registrar Gasto';
+
     llenarSelectGrupos('gasto-grupo');
-    if (grupoSeleccionadoId !== 'todos') {
-        document.getElementById('gasto-grupo').value = parseInt(grupoSeleccionadoId);
+
+    const grupoInicialId = grupoSeleccionadoId !== 'todos'
+        ? parseInt(grupoSeleccionadoId, 10)
+        : (grupos[0] ? grupos[0].id : null);
+
+    if (grupoInicialId) {
+        document.getElementById('gasto-grupo').value = grupoInicialId;
+        actualizarOpcionesPagador(grupoInicialId, usuarioSesion ? usuarioSesion.nombre : null);
     }
-    if (usuarioSesion) {
-        document.getElementById('gasto-pagador').value = usuarioSesion.nombre;
-    }
+
     document.getElementById('modal-gasto').present();
 }
 
@@ -580,8 +621,10 @@ function editarGasto(id) {
     document.getElementById('gasto-grupo').value = gasto.grupoId;
     document.getElementById('gasto-concepto').value = gasto.concepto;
     document.getElementById('gasto-monto').value = gasto.monto;
-    document.getElementById('gasto-pagador').value = gasto.pagadoPor;
     document.getElementById('titulo-modal-gasto').textContent = 'Editar Gasto';
+
+    actualizarOpcionesPagador(gasto.grupoId, gasto.pagadoPor);
+
     document.getElementById('modal-gasto').present();
 }
 
@@ -878,6 +921,7 @@ function renderizarGastosYBalances() {
         contenedorGastos.appendChild(col);
     });
 }
+
 
 function llenarSelectGrupos(idSelect, incluirTodos = false) {
     const select = document.getElementById(idSelect);

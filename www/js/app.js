@@ -456,9 +456,12 @@ function configurarModalesYFormularios() {
         }
     });
 
-    // 5. Submit Registrar / Editar Gasto (conectado a API SQL)
+// 5. Submit Registrar / Editar Gasto (con bloqueo anti-doble envío)
+    let guardandoGasto = false;
     document.getElementById('form-gasto').addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (guardandoGasto) return; // Ignora clics adicionales mientras envía
+
         const idExistente = document.getElementById('gasto-id').value;
         const grupoId = parseInt(document.getElementById('gasto-grupo').value);
         const concepto = document.getElementById('gasto-concepto').value.trim();
@@ -470,22 +473,31 @@ function configurarModalesYFormularios() {
             return;
         }
 
-                try {
+        const btnSubmit = e.target.querySelector('ion-button[type="submit"]');
+        const textoOriginal = btnSubmit ? btnSubmit.textContent : '';
+        guardandoGasto = true;
+        if (btnSubmit) {
+            btnSubmit.disabled = true;
+            btnSubmit.textContent = 'Guardando...';
+        }
+
+        try {
             if (idExistente) {
                 await ApiService.editarGasto(idExistente, { grupoId, concepto, monto, pagadoPor });
                 const g = gastos.find(x => x.id === parseInt(idExistente));
                 if (g) { g.grupoId = grupoId; g.concepto = concepto; g.monto = monto; g.pagadoPor = pagadoPor; }
                 mostrarToast('Gasto actualizado correctamente.', 'success');
             } else {
+                const fotoLimpia = limpiarDataUrlImagen(fotoTicketActual);
                 const res = await ApiService.crearGasto({
                     grupoId,
                     tipo: 'gasto',
                     concepto,
                     monto,
                     pagadoPor,
-                    fotoTicket: fotoTicketActual
+                    fotoTicket: fotoLimpia
                 });
-                const nuevo = new Gasto(res.id_gasto, grupoId, concepto, monto, pagadoPor, null, fotoTicketActual, false);
+                const nuevo = new Gasto(res.id_gasto, grupoId, concepto, monto, pagadoPor, null, fotoLimpia, false);
                 nuevo.tipo = 'gasto';
                 nuevo.receptor = null;
                 gastos.unshift(nuevo);
@@ -499,6 +511,12 @@ function configurarModalesYFormularios() {
             sincronizarEnSegundoPlano();
         } catch (error) {
             mostrarToast(error.message, 'danger');
+        } finally {
+            guardandoGasto = false;
+            if (btnSubmit) {
+                btnSubmit.disabled = false;
+                btnSubmit.textContent = textoOriginal;
+            }
         }
     });
 
@@ -670,6 +688,12 @@ async function alternarLiquidado(id) {
     } catch (error) {
         mostrarToast(error.message, 'danger');
     }
+}
+
+function limpiarDataUrlImagen(url) {
+    if (!url || typeof url !== 'string') return null;
+    // Si tiene el prefijo "data:image/...;base64," repetido, deja solo uno
+    return url.replace(/^(data:image\/[a-zA-Z0-9+.-]+;base64,)+/i, '$1');
 }
 
 // --- RENDERIZADO DE INTERFAZ Y CÁLCULO DE SALDOS ---
@@ -886,17 +910,18 @@ function renderizarGastosYBalances() {
         col.setAttribute('size', '12');
         col.setAttribute('size-md', '6');
 
-        const imagenTicketHTML = gasto.fotoTicket
-            ? `<div class="ion-margin-top" style="display:flex; align-items:center; gap:10px;">
-                   <img src="${gasto.fotoTicket}" alt="Ticket"
-                        onclick="abrirVisorTicket(${gasto.id})"
-                        style="max-height: 110px; border-radius: 12px; border: 1px solid #e2e8f0; cursor: pointer;">
-                   <ion-button size="small" fill="clear" color="secondary" onclick="abrirVisorTicket(${gasto.id})">
-                       <ion-icon slot="start" name="expand-outline"></ion-icon>
-                       Ver / Descargar
-                   </ion-button>
-               </div>`
-            : '';
+        const fotoLimpia = limpiarDataUrlImagen(gasto.fotoTicket);
+const imagenTicketHTML = fotoLimpia
+    ? `<div class="ion-margin-top" style="display:flex; align-items:center; gap:10px;">
+           <img src="${fotoLimpia}" alt="Ticket"
+                onclick="abrirVisorTicket(${gasto.id})"
+                style="max-height: 110px; border-radius: 12px; border: 1px solid #e2e8f0; cursor: pointer;">
+           <ion-button size="small" fill="clear" color="secondary" onclick="abrirVisorTicket(${gasto.id})">
+               <ion-icon slot="start" name="expand-outline"></ion-icon>
+               Ver / Descargar
+           </ion-button>
+       </div>`
+    : '';
 
         const botonEliminarHTML = puedeEliminar
             ? `<ion-button size="small" fill="outline" color="danger" onclick="eliminarGasto(${gasto.id})">
@@ -968,7 +993,8 @@ let ticketVisorActual = { dataUrl: null, nombreArchivo: 'comprobante.jpg' };
 
 function abrirVisorTicket(id) {
     const registro = gastos.find(g => g.id === id);
-    if (!registro || !registro.fotoTicket) return;
+    const fotoLimpia = registro ? limpiarDataUrlImagen(registro.fotoTicket) : null;
+    if (!fotoLimpia) return;
 
     const nombreLimpio = registro.concepto
         .toLowerCase()
@@ -976,12 +1002,12 @@ function abrirVisorTicket(id) {
         .replace(/^-|-$/g, '') || 'comprobante';
 
     ticketVisorActual = {
-        dataUrl: registro.fotoTicket,
+        dataUrl: fotoLimpia,
         nombreArchivo: `ticket-${nombreLimpio}-${registro.id}.jpg`
     };
 
     document.getElementById('titulo-visor-ticket').textContent = registro.concepto;
-    document.getElementById('img-visor-completo').src = registro.fotoTicket;
+    document.getElementById('img-visor-completo').src = fotoLimpia;
     document.getElementById('modal-visor-ticket').present();
 }
 

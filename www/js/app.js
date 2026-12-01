@@ -985,28 +985,30 @@ function abrirVisorTicket(id) {
     document.getElementById('modal-visor-ticket').present();
 }
 
-function descargarTicketActual() {
+async function descargarTicketActual() {
     if (!ticketVisorActual.dataUrl) return;
 
-    // Convierte el Base64 a Blob para descargar sin límite de tamaño en navegador y móvil
-    const partes = ticketVisorActual.dataUrl.split(',');
-    const mime = partes[0].match(/:(.*?);/)[1] || 'image/jpeg';
-    const bytes = atob(partes[1]);
-    const buffer = new Uint8Array(bytes.length);
-    for (let i = 0; i < bytes.length; i++) {
-        buffer[i] = bytes.charCodeAt(i);
+    // Evita fallos con registros de prueba que tengan cadenas truncadas ("...")
+    if (!ticketVisorActual.dataUrl.startsWith('data:image/') || ticketVisorActual.dataUrl.endsWith('...')) {
+        mostrarToast('Este registro de prueba no contiene una fotografía válida.', 'warning');
+        return;
     }
 
-    const blob = new Blob([buffer], { type: mime });
-    const urlTemporal = URL.createObjectURL(blob);
+    try {
+        const respuesta = await fetch(ticketVisorActual.dataUrl);
+        const blob = await respuesta.blob();
+        const urlTemporal = URL.createObjectURL(blob);
 
-    const enlace = document.createElement('a');
-    enlace.href = urlTemporal;
-    enlace.download = ticketVisorActual.nombreArchivo;
-    document.body.appendChild(enlace);
-    enlace.click();
-    document.body.removeChild(enlace);
+        const enlace = document.createElement('a');
+        enlace.href = urlTemporal;
+        enlace.download = ticketVisorActual.nombreArchivo;
+        document.body.appendChild(enlace);
+        enlace.click();
+        document.body.removeChild(enlace);
 
-    setTimeout(() => URL.revokeObjectURL(urlTemporal), 1000);
-    mostrarToast('Descargando comprobante...', 'success');
+        setTimeout(() => URL.revokeObjectURL(urlTemporal), 1000);
+        mostrarToast('Comprobante descargado.', 'success');
+    } catch (error) {
+        mostrarToast('No se pudo procesar la imagen para descargar.', 'danger');
+    }
 }

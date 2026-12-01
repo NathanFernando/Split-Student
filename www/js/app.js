@@ -37,6 +37,21 @@ document.addEventListener('DOMContentLoaded', () => {
     configurarEventosNavegacion();
     configurarModalesYFormularios();
 
+    const refresher = document.getElementById('refresher-principal');
+    if (refresher) {
+        refresher.addEventListener('ionRefresh', async (event) => {
+            try {
+                await sincronizarDatosConServidor();
+                renderizarTodo();
+                mostrarToast('Datos actualizados', 'success');
+            } catch (error) {
+                mostrarToast('No se pudo actualizar. Verifica tu conexión.', 'warning');
+            } finally {
+                event.target.complete();
+            }
+        });
+    }
+
     if (usuarioSesion) {
         mostrarAppPrincipal();
     }

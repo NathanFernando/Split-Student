@@ -359,6 +359,24 @@
                     </div>
                 </form>
             </ion-content>
+            <ion-modal id="modal-visor-ticket">
+                <ion-header>
+                    <ion-toolbar>
+                        <ion-title id="titulo-visor-ticket">Comprobante</ion-title>
+                        <ion-buttons slot="end">
+                            <ion-button id="btn-cerrar-visor-ticket">Cerrar</ion-button>
+                        </ion-buttons>
+                    </ion-toolbar>
+                </ion-header>
+                <ion-content class="ion-padding ion-text-center">
+                    <img id="img-visor-completo" src="" alt="Comprobante completo"
+                        style="max-width: 100%; max-height: 70vh; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 16px;">
+                    <ion-button expand="block" color="secondary" id="btn-descargar-ticket">
+                        <ion-icon slot="start" name="download-outline"></ion-icon>
+                        Descargar imagen
+                    </ion-button>
+                </ion-content>
+            </ion-modal>
         </ion-modal>
     </ion-app>
 

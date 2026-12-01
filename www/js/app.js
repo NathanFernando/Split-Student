@@ -570,6 +570,11 @@ function configurarModalesYFormularios() {
     });
 }
 
+document.getElementById('btn-cerrar-visor-ticket').addEventListener('click', () => {
+        document.getElementById('modal-visor-ticket').dismiss();
+    });
+    document.getElementById('btn-descargar-ticket').addEventListener('click', descargarTicketActual);
+
 function actualizarOpcionesPagador(grupoId, nombrePreferido = null) {
     const selectPagador = document.getElementById('gasto-pagador');
     const grupo = grupos.find(g => Number(g.id) === Number(grupoId));
@@ -882,7 +887,15 @@ function renderizarGastosYBalances() {
         col.setAttribute('size-md', '6');
 
         const imagenTicketHTML = gasto.fotoTicket
-            ? `<div class="ion-margin-top"><img src="${gasto.fotoTicket}" alt="Ticket" style="max-height: 120px; border-radius: 12px; border: 1px solid #e2e8f0;"></div>`
+            ? `<div class="ion-margin-top" style="display:flex; align-items:center; gap:10px;">
+                   <img src="${gasto.fotoTicket}" alt="Ticket"
+                        onclick="abrirVisorTicket(${gasto.id})"
+                        style="max-height: 110px; border-radius: 12px; border: 1px solid #e2e8f0; cursor: pointer;">
+                   <ion-button size="small" fill="clear" color="secondary" onclick="abrirVisorTicket(${gasto.id})">
+                       <ion-icon slot="start" name="expand-outline"></ion-icon>
+                       Ver / Descargar
+                   </ion-button>
+               </div>`
             : '';
 
         const botonEliminarHTML = puedeEliminar
@@ -949,4 +962,51 @@ async function mostrarToast(mensaje, color = 'dark') {
     toast.position = 'bottom';
     document.body.appendChild(toast);
     await toast.present();
+}
+
+let ticketVisorActual = { dataUrl: null, nombreArchivo: 'comprobante.jpg' };
+
+function abrirVisorTicket(id) {
+    const registro = gastos.find(g => g.id === id);
+    if (!registro || !registro.fotoTicket) return;
+
+    const nombreLimpio = registro.concepto
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/gi, '-')
+        .replace(/^-|-$/g, '') || 'comprobante';
+
+    ticketVisorActual = {
+        dataUrl: registro.fotoTicket,
+        nombreArchivo: `ticket-${nombreLimpio}-${registro.id}.jpg`
+    };
+
+    document.getElementById('titulo-visor-ticket').textContent = registro.concepto;
+    document.getElementById('img-visor-completo').src = registro.fotoTicket;
+    document.getElementById('modal-visor-ticket').present();
+}
+
+function descargarTicketActual() {
+    if (!ticketVisorActual.dataUrl) return;
+
+    // Convierte el Base64 a Blob para descargar sin límite de tamaño en navegador y móvil
+    const partes = ticketVisorActual.dataUrl.split(',');
+    const mime = partes[0].match(/:(.*?);/)[1] || 'image/jpeg';
+    const bytes = atob(partes[1]);
+    const buffer = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) {
+        buffer[i] = bytes.charCodeAt(i);
+    }
+
+    const blob = new Blob([buffer], { type: mime });
+    const urlTemporal = URL.createObjectURL(blob);
+
+    const enlace = document.createElement('a');
+    enlace.href = urlTemporal;
+    enlace.download = ticketVisorActual.nombreArchivo;
+    document.body.appendChild(enlace);
+    enlace.click();
+    document.body.removeChild(enlace);
+
+    setTimeout(() => URL.revokeObjectURL(urlTemporal), 1000);
+    mostrarToast('Descargando comprobante...', 'success');
 }

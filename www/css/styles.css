@@ -29,6 +29,7 @@
 /* Fondo general limpio */
 ion-content {
     --background: var(--app-bg);
+    overscroll-behavior-y: contain;
 }
 
 /* Barra superior traslúcida estilo moderno */

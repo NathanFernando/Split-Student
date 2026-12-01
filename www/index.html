@@ -124,9 +124,9 @@
                     </ion-toolbar>
                 </ion-header>
 
-                <ion-content class="ion-padding">
-                    <ion-refresher id="refresher-principal" slot="fixed">
-                        <ion-refresher-content pulling-text="Desliza para actualizar..." refreshing-spinner="crescent"
+                <ion-content id="contenido-principal" class="ion-padding" scroll-events="true">
+                    <ion-refresher id="refresher-principal" slot="fixed" pull-min="110" pull-max="180">
+                        <ion-refresher-content pulling-text="Desliza hasta abajo para actualizar..." refreshing-spinner="crescent"
                             refreshing-text="Actualizando datos...">
                         </ion-refresher-content>
                     </ion-refresher>

@@ -37,9 +37,22 @@ document.addEventListener('DOMContentLoaded', () => {
     configurarEventosNavegacion();
     configurarModalesYFormularios();
 
+    const contenidoPrincipal = document.getElementById('contenido-principal');
     const refresher = document.getElementById('refresher-principal');
-    if (refresher) {
+
+    if (contenidoPrincipal && refresher) {
+        // Deshabilita el refresher mientras haya contenido por subir (scrollTop > 2)
+        contenidoPrincipal.addEventListener('ionScroll', (event) => {
+            refresher.disabled = event.detail.scrollTop > 2;
+        });
+
         refresher.addEventListener('ionRefresh', async (event) => {
+            const scrollEl = await contenidoPrincipal.getScrollElement();
+            if (scrollEl.scrollTop > 2) {
+                event.target.complete();
+                return;
+            }
+
             try {
                 const sincronizado = await sincronizarDatosConServidor();
                 renderizarTodo();

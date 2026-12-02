@@ -149,6 +149,8 @@ function configurarLogin() {
         usuarioSesion = null;
         grupos = [];
         gastos = [];
+        StorageService.guardarGrupos([]);
+        StorageService.guardarGastos([]);
         grupoSeleccionadoId = 'todos';
 
         document.getElementById('contenedor-app').classList.add('oculto');
@@ -335,6 +337,13 @@ function alternarModoPrivacidad(activar) {
     }
 }
 
+// Limpia formularios con componentes Ionic usando sus propiedades,
+// en vez de form.reset() (que solo vacía el <input> nativo y desincroniza el componente).
+function resetearFormIonic(form) {
+    form.querySelectorAll('ion-input, ion-textarea, ion-select').forEach(el => {
+        el.value = el.tagName === 'ION-SELECT' ? undefined : '';
+    });
+}
 
 // --- MODALES, FORMULARIOS Y VALIDACIONES ---
 function configurarModalesYFormularios() {
@@ -376,10 +385,12 @@ function configurarModalesYFormularios() {
 
     // 3. Lógica dinámica del Modal de Abonos (cálculo exacto y tope máximo)
     const actualizarOpcionesAbono = () => {
+        // Fuente de verdad: siempre el usuario en sesión
         const inputPagador = document.getElementById('abono-pagador');
-        if (inputPagador && usuarioSesion) {
-            inputPagador.value = usuarioSesion.nombre;
+        if (inputPagador) {
+            inputPagador.value = usuarioSesion ? usuarioSesion.nombre : '';
         }
+
         const gId = parseInt(document.getElementById('abono-grupo').value);
         const selectReceptor = document.getElementById('abono-receptor');
         const infoDiv = document.getElementById('info-deuda-exacta');
@@ -387,7 +398,7 @@ function configurarModalesYFormularios() {
         deudaMaximaActual = 0;
 
         const grupo = grupos.find(g => g.id === gId);
-        if (!grupo) return;
+        if (!grupo || !usuarioSesion) return;
 
         const { transferencias } = calcularLiquidacionesExactas(grupo);
         const misDeudas = transferencias.filter(
@@ -413,27 +424,22 @@ function configurarModalesYFormularios() {
         infoDiv.textContent = `Deuda exacta con ${misDeudas[0].para}: $${deudaMaximaActual.toFixed(2)} MXN`;
     };
 
-    document.getElementById('btn-abrir-modal-abono').addEventListener('click', () => {
-        const formAbono = document.getElementById('form-abono');
-        const inputPagador = document.getElementById('abono-pagador');
+        document.getElementById('btn-abrir-modal-abono').addEventListener('click', () => {
+        // Sin formAbono.reset(): se limpian las propiedades de los componentes Ionic
+        resetearFormIonic(document.getElementById('form-abono'));
+        deudaMaximaActual = 0;
+        document.getElementById('info-deuda-exacta').textContent =
+            'Selecciona el grupo y la persona para ver cuánto le debes exactamente.';
 
-        formAbono.reset();
         llenarSelectGrupos('abono-grupo');
-        
+
         if (grupoSeleccionadoId !== 'todos') {
             document.getElementById('abono-grupo').value = parseInt(grupoSeleccionadoId, 10);
         } else if (grupos.length > 0) {
             document.getElementById('abono-grupo').value = grupos[0].id;
         }
 
-        const nombreUsuario = usuarioSesion ? usuarioSesion.nombre : '';
-        inputPagador.value = nombreUsuario;
-
-        // Reafirma el valor después de que <ion-input> procese el form.reset()
-        setTimeout(() => {
-            inputPagador.value = nombreUsuario;
-        }, 50);
-
+        // Rellena el pagador (usuario en sesión), el receptor y el monto
         actualizarOpcionesAbono();
         modalAbono.present();
     });
@@ -1064,6 +1070,7 @@ async function mostrarToast(mensaje, color = 'dark') {
     toast.duration = 2200;
     toast.color = color;
     toast.position = 'bottom';
+    toast.addEventListener('didDismiss', () => toast.remove());
     document.body.appendChild(toast);
     await toast.present();
 }

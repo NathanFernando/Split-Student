@@ -57,34 +57,56 @@ class HardwareManager {
 
     // =========================================================
     // SENSOR 2: SENSOR DE PROXIMIDAD (Modo Privacidad Rápida)
+    // Funciona como interruptor: cada vez que la mano pasa de
+    // "lejos" a "cerca" se dispara UNA sola vez el callback.
     // =========================================================
     static iniciarSensorProximidad(onProximidadCallback) {
-        if (navigator.proximity) {
-            navigator.proximity.enableSensor();
-            this.intervaloProximidad = setInterval(() => {
-                navigator.proximity.getProximityState((estadoCercano) => {
-                    const cercaAhora = Boolean(estadoCercano);
-                    const ahora = Date.now();
+        const INTERVALO_SONDEO = 100;   // ms (antes 300: se perdían pases rápidos)
+        const ANTIRREBOTE = 600;        // ms entre activaciones (antes 1500)
 
-                    // Detecta el momento exacto en que acercas la mano (transición false -> true)
-                    if (cercaAhora && !this.estadoPrevioProximidad && (ahora - this.ultimoCambioProximidad > 1500)) {
-                        this.ultimoCambioProximidad = ahora;
-                        if (typeof onProximidadCallback === 'function') {
-                            onProximidadCallback();
-                        }
-                    }
-                    this.estadoPrevioProximidad = cercaAhora;
-                });
-            }, 300);
-        }
-
-        // 2. Respaldo mediante evento estándar Web/Android deviceproximity
-        window.addEventListener('deviceproximity', (evento) => {
-            const estaCerca = evento.value <= 5; // Menos de 5 cm de distancia
-            if (typeof onProximidadCallback === 'function') {
-                onProximidadCallback(estaCerca);
+        // Un único punto de decisión: solo dispara en la transición lejos -> cerca
+        const procesarEstado = (cercaAhora) => {
+            const ahora = Date.now();
+            if (cercaAhora && !this.estadoPrevioProximidad &&
+                (ahora - this.ultimoCambioProximidad > ANTIRREBOTE)) {
+                this.ultimoCambioProximidad = ahora;
+                if (typeof onProximidadCallback === 'function') {
+                    onProximidadCallback();
+                }
             }
-        });
+            this.estadoPrevioProximidad = cercaAhora;
+        };
+
+        // Normaliza lo que devuelva el plugin (boolean, número o texto)
+        const esCerca = (valor) => valor === true || valor === 1 || valor === 'true';
+
+        if (navigator.proximity) {
+            const activarSensor = () => {
+                try { navigator.proximity.enableSensor(); } catch (e) { console.error(e); }
+            };
+            activarSensor();
+
+            if (this.intervaloProximidad) clearInterval(this.intervaloProximidad);
+            this.intervaloProximidad = setInterval(() => {
+                navigator.proximity.getProximityState((estado) => {
+                    procesarEstado(esCerca(estado));
+                });
+            }, INTERVALO_SONDEO);
+
+            // Android apaga el sensor al pasar a segundo plano: se reactiva al volver
+            document.addEventListener('resume', () => {
+                this.estadoPrevioProximidad = false;
+                activarSensor();
+            }, false);
+            document.addEventListener('pause', () => {
+                try { navigator.proximity.disableSensor(); } catch (e) { /* nada */ }
+            }, false);
+        } else {
+            // Respaldo SOLO si no existe el plugin (así no hay doble disparo)
+            window.addEventListener('deviceproximity', (evento) => {
+                procesarEstado(evento.value <= 5);
+            });
+        }
     }
 
     // =========================================================

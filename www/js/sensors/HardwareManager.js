@@ -5,7 +5,6 @@ class HardwareManager {
     static estadoPrevioProximidad = false;
     static ultimoCambioProximidad = 0;
 
-    // Inicializa ambos sensores cuando Cordova dispara 'deviceready'
     static inicializarSensores(callbacks) {
         if (!window.cordova) {
             console.warn('Entorno navegador detectado: los sensores nativos se probarán en dispositivo físico.');
@@ -26,7 +25,7 @@ class HardwareManager {
         }
 
         let ultimoX = null, ultimoY = null, ultimoZ = null;
-        const UMBRAL_AGITACION = 18; // Sensibilidad del movimiento (m/s²)
+        const UMBRAL_AGITACION = 18;
 
         this.watchIdAcelerometro = navigator.accelerometer.watchAcceleration(
             (aceleracion) => {
@@ -37,7 +36,6 @@ class HardwareManager {
 
                     if ((deltaX + deltaY + deltaZ) > UMBRAL_AGITACION) {
                         const ahora = Date.now();
-                        // Evita disparos múltiples en menos de 2 segundos
                         if (ahora - this.ultimaAgitacion > 2000) {
                             this.ultimaAgitacion = ahora;
                             if (typeof onShakeCallback === 'function') {
@@ -51,60 +49,54 @@ class HardwareManager {
                 ultimoZ = aceleracion.z;
             },
             (error) => console.error('Error leyendo acelerómetro:', error),
-            { frequency: 250 } // Lectura cada 250 ms
+            { frequency: 250 }
         );
     }
 
     // =========================================================
-// SENSOR 2: SENSOR DE PROXIMIDAD (Modo Privacidad Rápida)
-// =========================================================
-static iniciarSensorProximidad(onProximidadCallback) {
-    const INTERVALO_SONDEO = 100;
-    const ANTIRREBOTE = 600;
-    const UMBRAL_CM = 5; // Detecta la mano hasta a 5 cm sin tocar el cristal
+    // SENSOR 2: SENSOR DE PROXIMIDAD (Modo Privacidad Rápida)
+    // =========================================================
+    static iniciarSensorProximidad(onProximidadCallback) {
+        const INTERVALO_SONDEO = 100;
+        const ANTIRREBOTE = 600;
 
-    const procesarEstado = (cercaAhora) => {
-        const ahora = Date.now();
-        if (cercaAhora && !this.estadoPrevioProximidad &&
-            (ahora - this.ultimoCambioProximidad > ANTIRREBOTE)) {
-            this.ultimoCambioProximidad = ahora;
-            if (typeof onProximidadCallback === 'function') {
-                onProximidadCallback();
+        const procesarEstado = (cercaAhora) => {
+            const ahora = Date.now();
+            if (cercaAhora && !this.estadoPrevioProximidad &&
+                (ahora - this.ultimoCambioProximidad > ANTIRREBOTE)) {
+                this.ultimoCambioProximidad = ahora;
+                if (typeof onProximidadCallback === 'function') {
+                    onProximidadCallback();
+                }
             }
-        }
-        this.estadoPrevioProximidad = cercaAhora;
-    };
-
-    if (window.SensorManager) {
-        const iniciarLectura = () => {
-            try {
-                window.SensorManager.start(
-                    (data) => {
-                        // data.proximity devuelve la distancia en centímetros (0 = pegado, >=5 = lejos)
-                        if (data && typeof data.proximity === 'number') {
-                            procesarEstado(data.proximity < UMBRAL_CM);
-                        }
-                    },
-                    (err) => console.error('Error en SensorManager:', err),
-                    { sensor: 'PROXIMITY', delay: INTERVALO_SONDEO }
-                );
-            } catch (e) {
-                console.error(e);
-            }
+            this.estadoPrevioProximidad = cercaAhora;
         };
 
-        iniciarLectura();
+        const esCerca = (valor) => valor === true || valor === 1 || valor === 'true';
 
-        document.addEventListener('resume', () => {
-            this.estadoPrevioProximidad = false;
-            iniciarLectura();
-        }, false);
+        if (navigator.proximity) {
+            const activarSensor = () => {
+                try { navigator.proximity.enableSensor(); } catch (e) { console.error(e); }
+            };
+            activarSensor();
 
-        document.addEventListener('pause', () => {
-            try { window.SensorManager.stop(); } catch (e) { /* nada */ }
-        }, false);
+            if (this.intervaloProximidad) clearInterval(this.intervaloProximidad);
+            this.intervaloProximidad = setInterval(() => {
+                navigator.proximity.getProximityState((estado) => {
+                    procesarEstado(esCerca(estado));
+                });
+            }, INTERVALO_SONDEO);
+
+            document.addEventListener('resume', () => {
+                this.estadoPrevioProximidad = false;
+                activarSensor();
+            }, false);
+
+            document.addEventListener('pause', () => {
+                try { navigator.proximity.disableSensor(); } catch (e) { /* nada */ }
+            }, false);
+        }
     }
-}
 
     // =========================================================
     // COMPONENTE ADICIONAL: CÁMARA NATIVA (Captura de Ticket)
@@ -125,7 +117,7 @@ static iniciarSensorProximidad(onProximidadCallback) {
                     reject(new Error(`Captura cancelada o fallida: ${mensajeError}`));
                 },
                 {
-                    quality: 50, // Comprime calidad para envío rápido JSON a MySQL
+                    quality: 50,
                     destinationType: Camera.DestinationType.DATA_URL,
                     sourceType: Camera.PictureSourceType.CAMERA,
                     encodingType: Camera.EncodingType.JPEG,

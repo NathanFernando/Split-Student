@@ -41,14 +41,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const refresher = document.getElementById('refresher-principal');
 
     if (contenidoPrincipal && refresher) {
-        // Deshabilita el refresher mientras haya contenido por subir (scrollTop > 2)
+        const verificarTopeScroll = async () => {
+            const scrollEl = await contenidoPrincipal.getScrollElement();
+            // Solo permite el refresher si estás literalmente en el píxel 0 (tope superior)
+            refresher.disabled = scrollEl.scrollTop > 1;
+        };
+
+        // Evalúa en el instante en que el dedo toca la pantalla y al hacer scroll
+        contenidoPrincipal.addEventListener('touchstart', verificarTopeScroll, { passive: true });
         contenidoPrincipal.addEventListener('ionScroll', (event) => {
-            refresher.disabled = event.detail.scrollTop > 2;
+            refresher.disabled = event.detail.scrollTop > 1;
         });
 
         refresher.addEventListener('ionRefresh', async (event) => {
             const scrollEl = await contenidoPrincipal.getScrollElement();
-            if (scrollEl.scrollTop > 2) {
+            if (scrollEl.scrollTop > 1) {
                 event.target.complete();
                 return;
             }

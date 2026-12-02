@@ -20,9 +20,12 @@ document.addEventListener('deviceready', () => {
                 mostrarToast('¡Movimiento detectado! Registro rápido abierto.', 'secondary');
             }
         },
-        // Sensor 2 (Proximidad): al acercar la mano, alterna el modo privacidad
+        // Sensor 2 (Proximidad): al acercar la mano, alterna el modo privacidad (solo si no hay modales abiertos)
         onProximidadCambio: () => {
             if (!usuarioSesion) return;
+            const hayModalAbierto = Array.from(document.querySelectorAll('ion-modal')).some(m => m.isOpen);
+            if (hayModalAbierto) return;
+
             alternarModoPrivacidad(!modoPrivacidad);
             mostrarToast(
                 modoPrivacidad ? 'Modo privacidad activado' : 'Saldos visibles',

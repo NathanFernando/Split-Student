@@ -24,8 +24,12 @@ class HardwareManager {
             return;
         }
 
+        // Parámetros ajustables:
+        const UMBRAL_AGITACION = 22;   // Menor = más sensible (12-15 suave | 18 normal | 22+ fuerte)
+        const FRECUENCIA_MS = 150;     // Intervalo de lectura en ms (100-150 captura sacudidas rápidas)
+        const COOLDOWN_MS = 2000;      // Tiempo mínimo entre activaciones (ms)
+
         let ultimoX = null, ultimoY = null, ultimoZ = null;
-        const UMBRAL_AGITACION = 18;
 
         this.watchIdAcelerometro = navigator.accelerometer.watchAcceleration(
             (aceleracion) => {
@@ -36,7 +40,7 @@ class HardwareManager {
 
                     if ((deltaX + deltaY + deltaZ) > UMBRAL_AGITACION) {
                         const ahora = Date.now();
-                        if (ahora - this.ultimaAgitacion > 2000) {
+                        if (ahora - this.ultimaAgitacion > COOLDOWN_MS) {
                             this.ultimaAgitacion = ahora;
                             if (typeof onShakeCallback === 'function') {
                                 onShakeCallback(aceleracion);
@@ -49,7 +53,7 @@ class HardwareManager {
                 ultimoZ = aceleracion.z;
             },
             (error) => console.error('Error leyendo acelerómetro:', error),
-            { frequency: 250 }
+            { frequency: FRECUENCIA_MS }
         );
     }
 

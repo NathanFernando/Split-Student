@@ -61,19 +61,35 @@ class HardwareManager {
     // SENSOR 2: SENSOR DE PROXIMIDAD (Modo Privacidad Rápida)
     // =========================================================
     static iniciarSensorProximidad(onProximidadCallback) {
-        const INTERVALO_SONDEO = 100;
+        const INTERVALO_SONDEO = 50;
         const ANTIRREBOTE = 600;
+        const LECTURAS_LEJANAS_PARA_LIBERAR = 2;
+        let lecturasLejanas = 0;
+        let solicitudEnCurso = false;
 
         const procesarEstado = (cercaAhora) => {
-            const ahora = Date.now();
-            if (cercaAhora && !this.estadoPrevioProximidad &&
-                (ahora - this.ultimoCambioProximidad > ANTIRREBOTE)) {
-                this.ultimoCambioProximidad = ahora;
-                if (typeof onProximidadCallback === 'function') {
-                    onProximidadCallback();
+            if (cercaAhora) {
+                lecturasLejanas = 0;
+                if (!this.estadoPrevioProximidad) {
+                    const ahora = Date.now();
+                    if (ahora - this.ultimoCambioProximidad > ANTIRREBOTE) {
+                        this.ultimoCambioProximidad = ahora;
+                        if (typeof onProximidadCallback === 'function') {
+                            onProximidadCallback();
+                        }
+                    }
+                }
+                this.estadoPrevioProximidad = true;
+                return;
+            }
+
+            if (this.estadoPrevioProximidad) {
+                lecturasLejanas++;
+                if (lecturasLejanas >= LECTURAS_LEJANAS_PARA_LIBERAR) {
+                    this.estadoPrevioProximidad = false;
+                    lecturasLejanas = 0;
                 }
             }
-            this.estadoPrevioProximidad = cercaAhora;
         };
 
         const esCerca = (valor) => valor === true || valor === 1 || valor === 'true';
@@ -86,13 +102,17 @@ class HardwareManager {
 
             if (this.intervaloProximidad) clearInterval(this.intervaloProximidad);
             this.intervaloProximidad = setInterval(() => {
+                if (solicitudEnCurso) return;
+                solicitudEnCurso = true;
                 navigator.proximity.getProximityState((estado) => {
+                    solicitudEnCurso = false;
                     procesarEstado(esCerca(estado));
                 });
             }, INTERVALO_SONDEO);
 
             document.addEventListener('resume', () => {
                 this.estadoPrevioProximidad = false;
+                lecturasLejanas = 0;
                 activarSensor();
             }, false);
 

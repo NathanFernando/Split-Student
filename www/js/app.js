@@ -353,8 +353,13 @@ function configurarModalesYFormularios() {
     });
     document.getElementById('btn-cerrar-modal-grupo').addEventListener('click', () => modalGrupo.dismiss());
 
+
     // 3. Lógica dinámica del Modal de Abonos (cálculo exacto y tope máximo)
     const actualizarOpcionesAbono = () => {
+        const inputPagador = document.getElementById('abono-pagador');
+        if (inputPagador && usuarioSesion) {
+            inputPagador.value = usuarioSesion.nombre;
+        }
         const gId = parseInt(document.getElementById('abono-grupo').value);
         const selectReceptor = document.getElementById('abono-receptor');
         const infoDiv = document.getElementById('info-deuda-exacta');
@@ -389,14 +394,26 @@ function configurarModalesYFormularios() {
     };
 
     document.getElementById('btn-abrir-modal-abono').addEventListener('click', () => {
-        document.getElementById('form-abono').reset();
+        const formAbono = document.getElementById('form-abono');
+        const inputPagador = document.getElementById('abono-pagador');
+
+        formAbono.reset();
         llenarSelectGrupos('abono-grupo');
+        
         if (grupoSeleccionadoId !== 'todos') {
-            document.getElementById('abono-grupo').value = parseInt(grupoSeleccionadoId);
+            document.getElementById('abono-grupo').value = parseInt(grupoSeleccionadoId, 10);
         } else if (grupos.length > 0) {
             document.getElementById('abono-grupo').value = grupos[0].id;
         }
-        document.getElementById('abono-pagador').value = usuarioSesion.nombre;
+
+        const nombreUsuario = usuarioSesion ? usuarioSesion.nombre : '';
+        inputPagador.value = nombreUsuario;
+
+        // Reafirma el valor después de que <ion-input> procese el form.reset()
+        setTimeout(() => {
+            inputPagador.value = nombreUsuario;
+        }, 50);
+
         actualizarOpcionesAbono();
         modalAbono.present();
     });
@@ -533,10 +550,11 @@ function configurarModalesYFormularios() {
     });
 
     // 6. Submit Registrar Abono / Liquidar Deuda (con candado de deuda exacta)
+        // 6. Submit Registrar Abono / Liquidar Deuda (con candado de deuda exacta)
     document.getElementById('form-abono').addEventListener('submit', async (e) => {
         e.preventDefault();
         const grupoId = parseInt(document.getElementById('abono-grupo').value);
-        const pagadoPor = document.getElementById('abono-pagador').value.trim();
+        const pagadoPor = document.getElementById('abono-pagador').value.trim() || (usuarioSesion ? usuarioSesion.nombre : '');
         const receptor = document.getElementById('abono-receptor').value;
         const monto = parseFloat(document.getElementById('abono-monto').value);
 

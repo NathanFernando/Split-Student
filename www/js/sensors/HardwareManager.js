@@ -56,58 +56,55 @@ class HardwareManager {
     }
 
     // =========================================================
-    // SENSOR 2: SENSOR DE PROXIMIDAD (Modo Privacidad Rápida)
-    // Funciona como interruptor: cada vez que la mano pasa de
-    // "lejos" a "cerca" se dispara UNA sola vez el callback.
-    // =========================================================
-    static iniciarSensorProximidad(onProximidadCallback) {
-        const INTERVALO_SONDEO = 100;   // ms (antes 300: se perdían pases rápidos)
-        const ANTIRREBOTE = 600;        // ms entre activaciones (antes 1500)
+// SENSOR 2: SENSOR DE PROXIMIDAD (Modo Privacidad Rápida)
+// =========================================================
+static iniciarSensorProximidad(onProximidadCallback) {
+    const INTERVALO_SONDEO = 100;
+    const ANTIRREBOTE = 600;
+    const UMBRAL_CM = 5; // Detecta la mano hasta a 5 cm sin tocar el cristal
 
-        // Un único punto de decisión: solo dispara en la transición lejos -> cerca
-        const procesarEstado = (cercaAhora) => {
-            const ahora = Date.now();
-            if (cercaAhora && !this.estadoPrevioProximidad &&
-                (ahora - this.ultimoCambioProximidad > ANTIRREBOTE)) {
-                this.ultimoCambioProximidad = ahora;
-                if (typeof onProximidadCallback === 'function') {
-                    onProximidadCallback();
-                }
+    const procesarEstado = (cercaAhora) => {
+        const ahora = Date.now();
+        if (cercaAhora && !this.estadoPrevioProximidad &&
+            (ahora - this.ultimoCambioProximidad > ANTIRREBOTE)) {
+            this.ultimoCambioProximidad = ahora;
+            if (typeof onProximidadCallback === 'function') {
+                onProximidadCallback();
             }
-            this.estadoPrevioProximidad = cercaAhora;
+        }
+        this.estadoPrevioProximidad = cercaAhora;
+    };
+
+    if (window.SensorManager) {
+        const iniciarLectura = () => {
+            try {
+                window.SensorManager.start(
+                    (data) => {
+                        // data.proximity devuelve la distancia en centímetros (0 = pegado, >=5 = lejos)
+                        if (data && typeof data.proximity === 'number') {
+                            procesarEstado(data.proximity < UMBRAL_CM);
+                        }
+                    },
+                    (err) => console.error('Error en SensorManager:', err),
+                    { sensor: 'PROXIMITY', delay: INTERVALO_SONDEO }
+                );
+            } catch (e) {
+                console.error(e);
+            }
         };
 
-        // Normaliza lo que devuelva el plugin (boolean, número o texto)
-        const esCerca = (valor) => valor === true || valor === 1 || valor === 'true';
+        iniciarLectura();
 
-        if (navigator.proximity) {
-            const activarSensor = () => {
-                try { navigator.proximity.enableSensor(); } catch (e) { console.error(e); }
-            };
-            activarSensor();
+        document.addEventListener('resume', () => {
+            this.estadoPrevioProximidad = false;
+            iniciarLectura();
+        }, false);
 
-            if (this.intervaloProximidad) clearInterval(this.intervaloProximidad);
-            this.intervaloProximidad = setInterval(() => {
-                navigator.proximity.getProximityState((estado) => {
-                    procesarEstado(esCerca(estado));
-                });
-            }, INTERVALO_SONDEO);
-
-            // Android apaga el sensor al pasar a segundo plano: se reactiva al volver
-            document.addEventListener('resume', () => {
-                this.estadoPrevioProximidad = false;
-                activarSensor();
-            }, false);
-            document.addEventListener('pause', () => {
-                try { navigator.proximity.disableSensor(); } catch (e) { /* nada */ }
-            }, false);
-        } else {
-            // Respaldo SOLO si no existe el plugin (así no hay doble disparo)
-            window.addEventListener('deviceproximity', (evento) => {
-                procesarEstado(evento.value <= 5);
-            });
-        }
+        document.addEventListener('pause', () => {
+            try { window.SensorManager.stop(); } catch (e) { /* nada */ }
+        }, false);
     }
+}
 
     // =========================================================
     // COMPONENTE ADICIONAL: CÁMARA NATIVA (Captura de Ticket)

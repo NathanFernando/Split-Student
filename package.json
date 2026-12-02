@@ -30,8 +30,7 @@
       "cordova-plugin-camera": {
         "ANDROIDX_CORE_VERSION": "1.6.+"
       },
-      "cordova-plugin-device-motion": {},
-      "org.awokenwell.proximity": {}
+      "cordova-plugin-device-motion": {}
     }
   }
 }

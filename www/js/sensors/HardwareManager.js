@@ -63,7 +63,9 @@ class HardwareManager {
     static iniciarSensorProximidad(onProximidadCallback) {
         const INTERVALO_SONDEO = 50;
         const ANTIRREBOTE = 600;
-        const LECTURAS_LEJANAS_PARA_LIBERAR = 2;
+        const LECTURAS_CERCANAS_PARA_ACTIVAR = 2;
+        const LECTURAS_LEJANAS_PARA_LIBERAR = 3;
+        let lecturasCercanas = 0;
         let lecturasLejanas = 0;
         let solicitudEnCurso = false;
 
@@ -71,6 +73,12 @@ class HardwareManager {
             if (cercaAhora) {
                 lecturasLejanas = 0;
                 if (!this.estadoPrevioProximidad) {
+                    lecturasCercanas++;
+                    if (lecturasCercanas < LECTURAS_CERCANAS_PARA_ACTIVAR) {
+                        return;
+                    }
+
+                    lecturasCercanas = 0;
                     const ahora = Date.now();
                     if (ahora - this.ultimoCambioProximidad > ANTIRREBOTE) {
                         this.ultimoCambioProximidad = ahora;
@@ -83,6 +91,7 @@ class HardwareManager {
                 return;
             }
 
+            lecturasCercanas = 0;
             if (this.estadoPrevioProximidad) {
                 lecturasLejanas++;
                 if (lecturasLejanas >= LECTURAS_LEJANAS_PARA_LIBERAR) {
@@ -112,6 +121,7 @@ class HardwareManager {
 
             document.addEventListener('resume', () => {
                 this.estadoPrevioProximidad = false;
+                lecturasCercanas = 0;
                 lecturasLejanas = 0;
                 activarSensor();
             }, false);

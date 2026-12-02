@@ -164,8 +164,21 @@ function configurarLogin() {
 async function mostrarAppPrincipal() {
     document.getElementById('vista-login').classList.add('oculto');
     document.getElementById('contenedor-app').classList.remove('oculto');
-    await sincronizarDatosConServidor();
-    renderizarTodo();
+
+    // 1. Pinta de inmediato los datos locales para que la app abra al instante
+    const gruposLocales = StorageService.obtenerGrupos();
+    const gastosLocales = StorageService.obtenerGastos();
+    if (gruposLocales.length > 0 || gastosLocales.length > 0) {
+        grupos = gruposLocales;
+        gastos = gastosLocales;
+        renderizarTodo();
+    }
+
+    // 2. Sincroniza con Render y actualiza si hubo cambios
+    const actualizado = await sincronizarDatosConServidor();
+    if (actualizado) {
+        renderizarTodo();
+    }
 }
 
 function calcularLiquidacionesExactas(grupo) {
@@ -284,14 +297,21 @@ function configurarEventosNavegacion() {
 }
 
 function cambiarVista(idVista) {
-    document.querySelectorAll('.vista-seccion').forEach(sec => sec.classList.add('oculto'));
-
     const vistaActiva = document.getElementById(idVista);
-    vistaActiva.classList.remove('oculto');
+    if (!vistaActiva) return;
 
-    vistaActiva.style.animation = 'none';
-    vistaActiva.offsetHeight;
-    vistaActiva.style.animation = null;
+    document.querySelectorAll('.vista-seccion').forEach(sec => {
+        if (sec.id !== idVista) sec.classList.add('oculto');
+    });
+
+    if (vistaActiva.classList.contains('oculto')) {
+        vistaActiva.classList.remove('oculto');
+    }
+
+    // Sincroniza siempre la pestaña activa en el menú lateral
+    document.querySelectorAll('.nav-item[data-vista]').forEach(item => {
+        item.classList.toggle('active', item.getAttribute('data-vista') === idVista);
+    });
 
     const titulo = idVista === 'vista-grupos' ? 'Mis Grupos' : 'Gastos y Saldos';
     document.getElementById('titulo-vista').textContent = titulo;
@@ -549,10 +569,12 @@ function configurarModalesYFormularios() {
         }
     });
 
-    // 6. Submit Registrar Abono / Liquidar Deuda (con candado de deuda exacta)
-        // 6. Submit Registrar Abono / Liquidar Deuda (con candado de deuda exacta)
+// 6. Submit Registrar Abono / Liquidar Deuda (con candado de deuda exacta y anti-doble envío)
+    let guardandoAbono = false;
     document.getElementById('form-abono').addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (guardandoAbono) return;
+
         const grupoId = parseInt(document.getElementById('abono-grupo').value);
         const pagadoPor = document.getElementById('abono-pagador').value.trim() || (usuarioSesion ? usuarioSesion.nombre : '');
         const receptor = document.getElementById('abono-receptor').value;
@@ -568,7 +590,15 @@ function configurarModalesYFormularios() {
             return;
         }
 
-                try {
+        const btnSubmit = e.target.querySelector('ion-button[type="submit"]');
+        const textoOriginal = btnSubmit ? btnSubmit.textContent : '';
+        guardandoAbono = true;
+        if (btnSubmit) {
+            btnSubmit.disabled = true;
+            btnSubmit.textContent = 'Registrando...';
+        }
+
+        try {
             const res = await ApiService.crearGasto({
                 grupoId,
                 tipo: 'abono',
@@ -588,6 +618,12 @@ function configurarModalesYFormularios() {
             mostrarToast('Abono registrado y saldo actualizado.', 'success');
         } catch (error) {
             mostrarToast(error.message, 'danger');
+        } finally {
+            guardandoAbono = false;
+            if (btnSubmit) {
+                btnSubmit.disabled = false;
+                btnSubmit.textContent = textoOriginal;
+            }
         }
     });
     // 7. Apertura, cierre y envío de Unirse a Grupo por Código
@@ -924,8 +960,9 @@ function renderizarGastosYBalances() {
         contenedorBalances.innerHTML = '<p>Selecciona un grupo específico para ver el desglose individual.</p>';
     }
 
-    // Renderizar tarjetas de gastos y abonos con control de permisos para eliminar
+    // Renderizar tarjetas de gastos y abonos en un solo lote (DocumentFragment)
     const usuarioActualLower = usuarioSesion.nombre.toLowerCase();
+    const fragmento = document.createDocumentFragment();
 
     gastosFiltrados.forEach(gasto => {
         const grupo = grupos.find(gr => gr.id === gasto.grupoId);
@@ -941,17 +978,18 @@ function renderizarGastosYBalances() {
         col.setAttribute('size-md', '6');
 
         const fotoLimpia = limpiarDataUrlImagen(gasto.fotoTicket);
-const imagenTicketHTML = fotoLimpia
-    ? `<div class="ion-margin-top" style="display:flex; align-items:center; gap:10px;">
-           <img src="${fotoLimpia}" alt="Ticket"
-                onclick="abrirVisorTicket(${gasto.id})"
-                style="max-height: 110px; border-radius: 12px; border: 1px solid #e2e8f0; cursor: pointer;">
-           <ion-button size="small" fill="clear" color="secondary" onclick="abrirVisorTicket(${gasto.id})">
-               <ion-icon slot="start" name="expand-outline"></ion-icon>
-               Ver / Descargar
-           </ion-button>
-       </div>`
-    : '';
+        const imagenTicketHTML = fotoLimpia
+            ? `<div class="ion-margin-top" style="display:flex; align-items:center; gap:10px;">
+                   <img src="${fotoLimpia}" alt="Ticket"
+                        loading="lazy" decoding="async"
+                        onclick="abrirVisorTicket(${gasto.id})"
+                        style="max-height: 110px; border-radius: 12px; border: 1px solid #e2e8f0; cursor: pointer;">
+                   <ion-button size="small" fill="clear" color="secondary" onclick="abrirVisorTicket(${gasto.id})">
+                       <ion-icon slot="start" name="expand-outline"></ion-icon>
+                       Ver / Descargar
+                   </ion-button>
+               </div>`
+            : '';
 
         const botonEliminarHTML = puedeEliminar
             ? `<ion-button size="small" fill="outline" color="danger" onclick="eliminarGasto(${gasto.id})">
@@ -986,27 +1024,38 @@ const imagenTicketHTML = fotoLimpia
                 </ion-card-content>
             </ion-card>
         `;
-        contenedorGastos.appendChild(col);
+        fragmento.appendChild(col);
     });
+
+    contenedorGastos.appendChild(fragmento);
 }
 
 
 function llenarSelectGrupos(idSelect, incluirTodos = false) {
     const select = document.getElementById(idSelect);
-    select.innerHTML = '';
-    if (incluirTodos) {
-        const optTodos = document.createElement('ion-select-option');
-        optTodos.value = 'todos';
-        optTodos.textContent = 'Todos los grupos';
-        select.appendChild(optTodos);
+    if (!select) return;
+
+    const firmaNueva = (incluirTodos ? 'todos|' : '') + grupos.map(g => `${g.id}:${g.nombre}`).join('|');
+    if (select.dataset.firmaOpciones !== firmaNueva) {
+        select.innerHTML = '';
+        if (incluirTodos) {
+            const optTodos = document.createElement('ion-select-option');
+            optTodos.value = 'todos';
+            optTodos.textContent = 'Todos los grupos';
+            select.appendChild(optTodos);
+        }
+        grupos.forEach(g => {
+            const opt = document.createElement('ion-select-option');
+            opt.value = g.id;
+            opt.textContent = g.nombre;
+            select.appendChild(opt);
+        });
+        select.dataset.firmaOpciones = firmaNueva;
     }
-    grupos.forEach(g => {
-        const opt = document.createElement('ion-select-option');
-        opt.value = g.id;
-        opt.textContent = g.nombre;
-        select.appendChild(opt);
-    });
-    if (incluirTodos) select.value = grupoSeleccionadoId;
+
+    if (incluirTodos) {
+        setTimeout(() => { select.value = grupoSeleccionadoId; }, 20);
+    }
 }
 
 async function mostrarToast(mensaje, color = 'dark') {

@@ -85,6 +85,36 @@ function autocompletarLogin(correo) {
     document.getElementById('login-password').value = 'hash_prueba_123';
 }
 
+// --- ESTADO DE CARGA PARA LOGIN / REGISTRO ---
+// El servidor de Render puede tardar en "despertar" tras un rato sin uso.
+// Mientras esperamos: bloqueamos el formulario (evita doble registro) y
+// mostramos un spinner dentro del mismo botón.
+let autenticando = false;
+
+function iniciarCargaAuth(form, textoCarga) {
+    const btn = form.querySelector('ion-button[type="submit"]');
+    const controles = form.querySelectorAll('ion-input, ion-button[type="button"]');
+    const htmlOriginal = btn.innerHTML;
+
+    autenticando = true;
+    controles.forEach(c => { c.disabled = true; });
+    btn.disabled = true;
+    btn.innerHTML = `<ion-spinner name="crescent" slot="start"></ion-spinner>${textoCarga}`;
+
+    // Si tarda, avisamos que el servidor está despertando
+    const temporizador = setTimeout(() => {
+        btn.innerHTML = '<ion-spinner name="crescent" slot="start"></ion-spinner>Despertando el servidor, espera un momento...';
+    }, 4000);
+
+    return function terminarCarga() {
+        clearTimeout(temporizador);
+        autenticando = false;
+        controles.forEach(c => { c.disabled = false; });
+        btn.disabled = false;
+        btn.innerHTML = htmlOriginal;
+    };
+}
+
 function configurarLogin() {
     const formLogin = document.getElementById('form-login');
     const formRegistro = document.getElementById('form-registro');
@@ -103,6 +133,8 @@ function configurarLogin() {
     // 2. Enviar Inicio de Sesión
     formLogin.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (autenticando) return; // evita envíos repetidos (botón o tecla Enter)
+
         const correo = document.getElementById('login-correo').value.trim();
         const password = document.getElementById('login-password').value.trim();
 
@@ -111,6 +143,7 @@ function configurarLogin() {
             return;
         }
 
+        const terminarCarga = iniciarCargaAuth(formLogin, 'Entrando...');
         try {
             const res = await ApiService.login(correo, password);
             usuarioSesion = res.usuario;
@@ -119,12 +152,16 @@ function configurarLogin() {
             mostrarToast(`Bienvenido, ${usuarioSesion.nombre}`, 'success');
         } catch (error) {
             mostrarToast(error.message, 'danger');
+        } finally {
+            terminarCarga();
         }
     });
 
     // 3. Enviar Registro Rápido
     formRegistro.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (autenticando) return; // evita registrar la misma cuenta 2 veces
+
         const nombre = document.getElementById('reg-nombre').value.trim();
         const correo = document.getElementById('reg-correo').value.trim();
         const password = document.getElementById('reg-password').value.trim();
@@ -134,6 +171,7 @@ function configurarLogin() {
             return;
         }
 
+        const terminarCarga = iniciarCargaAuth(formRegistro, 'Creando cuenta...');
         try {
             const res = await ApiService.registrarUsuario(nombre, correo, password);
             usuarioSesion = res.usuario;
@@ -143,6 +181,8 @@ function configurarLogin() {
             mostrarToast(`¡Cuenta creada! Bienvenido, ${usuarioSesion.nombre}`, 'success');
         } catch (error) {
             mostrarToast(error.message, 'danger');
+        } finally {
+            terminarCarga();
         }
     });
 
